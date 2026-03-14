@@ -1,43 +1,40 @@
 # Multi-Agent News Intelligence System
 
-A multi-agent pipeline that collects, validates, analyzes, and summarizes news using **Azure AI Foundry** agents orchestrated via the **Python SDK**.
+A multi-agent pipeline that collects, validates, analyzes, and summarizes news using **Azure AI Foundry** agents orchestrated via the **Python SDK**. Includes a **RAG agent** for internal knowledge retrieval and a **web chat interface** with real-time pipeline tracing.
 
 ---
 
 ## Architecture
 
 ```
-User Query
-    │
-    ▼
-┌──────────────────────┐
-│  News Collector Agent │  ← Grounding with Bing Search
-│  (collects articles)  │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│  Fact-Check Agent     │  ← Grounding with Bing Search
-│  (validates sources)  │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│  Trend Agent          │  ← Pure LLM reasoning
-│  (detects patterns)   │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│  Summary Agent        │  ← Pure LLM reasoning
-│  (creates report)     │
-└──────────────────────┘
-    │
-    ▼
-Final Intelligence Report
+                        User Query
+                            │
+               ┌────────────┴────────────┐
+               ▼                          ▼
+┌──────────────────────┐   ┌──────────────────────────┐
+│  News Collector Agent │   │  CL Friday Finish Agent   │
+│  (Bing Search)        │   │  (RAG - file_search)      │
+└──────────┬───────────┘   └──────────┬───────────────┘
+           │                          │
+           └────────────┬─────────────┘
+                        ▼
+           ┌──────────────────────┐
+           │  Fact-Check Agent     │  ← Bing Search (cross-reference)
+           └──────────┬───────────┘
+                      ▼
+           ┌──────────────────────┐
+           │  Trend Agent          │  ← Pure LLM reasoning
+           └──────────┬───────────┘
+                      ▼
+           ┌──────────────────────┐
+           │  Summary Agent        │  ← Pure LLM reasoning
+           └──────────────────────┘
+                      │
+                      ▼
+           Final Intelligence Report
 ```
 
-Each agent is a separate agent in Azure AI Foundry, called sequentially via the SDK. The output of one agent feeds as input to the next.
+**Phase 1a** (News Collector) and **Phase 1b** (CL Friday Finish RAG) run in parallel, then results are combined and passed through Fact-Check → Trend → Summary sequentially.
 
 ---
 
@@ -51,6 +48,8 @@ Each agent is a separate agent in Azure AI Foundry, called sequentially via the 
 | Agent Orchestration | Python SDK (`azure-ai-projects >= 2.0.0b4`) |
 | Authentication | `DefaultAzureCredential` (Azure CLI) |
 | Web Search | Grounding with Bing Search |
+| RAG / File Search | Azure AI file_search with Vector Store |
+| Web Interface | Flask + Server-Sent Events (SSE) |
 | Language | Python 3.12 |
 
 ---
@@ -76,32 +75,36 @@ https://gsantos-hackaton26-resource.services.ai.azure.com/api/projects/gsantos-h
 
 - **Purpose:** Searches for the latest and most relevant news articles on a given topic.
 - **Tools:** Grounding with Bing Search
-- **System Prompt:**
-  > You are a news collector agent. When given a topic, search for the latest news articles. Return a structured list with: title, source, date, and brief summary. Focus on credible sources. Return at least 5 items.
+- **Pattern:** `agent_reference`
 - **Output:** Structured list of news items (title, source, date, summary)
 
-### 2. Fact-Check Agent (`fact-checker`)
+### 2. CL Friday Finish Agent (`cl-fridayfinish`)
+
+- **Purpose:** Retrieves internal knowledge from the Centrilogic Friday Finish newsletter PDF.
+- **Tools:** `file_search` with Vector Store (`vs_khpppWF0g1W4aHwZYAykAMsH`)
+- **Pattern:** Direct model call with `file_search` tool (agent_reference does not support tools/vector stores)
+- **Source File:** `FridayFinishNews.pdf` (uploaded to Azure AI, ID: `assistant-Puk11LarZZ7jDWurobh7Pt`)
+- **Output:** Relevant internal news and context from the Friday Finish newsletter
+
+### 3. Fact-Check Agent (`fact-checker`)
 
 - **Purpose:** Validates sources and flags potential misinformation.
 - **Tools:** Grounding with Bing Search (for cross-referencing)
-- **System Prompt:**
-  > You receive a list of news items. Evaluate source credibility, check consistency across sources, and flag misinformation. Assign a confidence score (1-10) to each item.
+- **Pattern:** `agent_reference`
 - **Output:** Annotated news items with confidence scores
 
-### 3. Trend Agent (`trend-detector`)
+### 4. Trend Agent (`trend-detector`)
 
 - **Purpose:** Identifies emerging trends, common themes, and patterns.
 - **Tools:** None (pure LLM reasoning)
-- **System Prompt:**
-  > You receive fact-checked news items. Identify emerging trends, common themes, and patterns. Highlight which topics are gaining momentum and any surprising developments.
+- **Pattern:** `agent_reference`
 - **Output:** Structured trend analysis
 
-### 4. Summary Agent (`summary-writer`)
+### 5. Summary Agent (`summary-writer`)
 
-- **Purpose:** Creates a final intelligence report.
+- **Purpose:** Creates a final intelligence report combining all sources.
 - **Tools:** None (pure LLM reasoning)
-- **System Prompt:**
-  > You receive fact-checked news and trend analysis. Create a concise intelligence report with: executive summary, key findings, trending topics, and source credibility notes.
+- **Pattern:** `agent_reference`
 - **Output:** Final formatted intelligence report
 
 ---
@@ -110,11 +113,21 @@ https://gsantos-hackaton26-resource.services.ai.azure.com/api/projects/gsantos-h
 
 ```
 Hackaton/
-├── .venv/                    # Python virtual environment
+├── interface/                # Web chat interface
+│   ├── app.py                # Flask backend (pipeline + SSE tracing)
+│   ├── static/
+│   │   ├── style.css         # Centrilogic-branded styles
+│   │   └── script.js         # Chat logic, SSE tracing, history
+│   └── templates/
+│       └── index.html        # Chat UI with tracing panel
+├── rag/
+│   └── FridayFinishNews.pdf  # Source PDF for RAG agent
 ├── AIProjectClient.py        # Initial SDK test (conversation demo)
-├── AzureAgent.py             # Working agent reference pattern (agent-hack)
-├── news_intelligence.py      # Main pipeline script (multi-agent orchestration)
-└── README.md                 # This file
+├── AzureAgent.py             # Agent reference pattern test
+├── news_intelligence.py      # Main CLI pipeline (5 agents + monitoring)
+├── test_rag.py               # RAG testing script
+├── .gitignore
+└── README.md
 ```
 
 ---
@@ -135,7 +148,7 @@ python -m venv .venv
 .venv\Scripts\Activate
 
 # Install dependencies
-pip install azure-ai-projects azure-identity openai
+pip install azure-ai-projects azure-identity openai flask
 ```
 
 ### Azure CLI Login
@@ -148,33 +161,36 @@ az login
 
 ## Usage
 
+### CLI Pipeline
+
 ```powershell
 python news_intelligence.py
 ```
 
-**Example query:**
+Prompts for a topic, then runs the full 5-agent pipeline with monitoring output (timing, tokens, tools used per agent).
+
+### Web Interface
+
+```powershell
+cd interface
+..\.venv\Scripts\python app.py
 ```
-Summarize AI developments this week
-```
+
+Open `http://localhost:5000` in your browser. Features:
+- Chat interface with Centrilogic branding
+- Real-time pipeline tracing panel (SSE)
+- Conversation history with context
+- Pre-built suggestion queries
 
 ---
 
-## How It Works (SDK Pattern)
+## How It Works (SDK Patterns)
 
-Each agent is created in the **Azure AI Foundry Portal** and called from Python using the `agent_reference` pattern:
+### Agent Reference Pattern (4 agents)
+
+Agents created in the **Azure AI Foundry Portal** are called using the `agent_reference` pattern:
 
 ```python
-from azure.identity import DefaultAzureCredential
-from azure.ai.projects import AIProjectClient
-
-project_client = AIProjectClient(
-    endpoint="https://gsantos-hackaton26-resource.services.ai.azure.com/api/projects/gsantos-hackaton26",
-    credential=DefaultAzureCredential(),
-)
-
-openai_client = project_client.get_openai_client()
-
-# Call an agent by name and version
 response = openai_client.responses.create(
     input=[{"role": "user", "content": "Your query here"}],
     extra_body={
@@ -185,57 +201,60 @@ response = openai_client.responses.create(
         }
     },
 )
-
-print(response.output_text)
 ```
 
-Agents are chained by passing `response.output_text` from one agent as the input content to the next.
+### Direct file_search Pattern (RAG agent)
+
+The `agent_reference` pattern does **not** support passing `tools` or vector stores. For RAG, the model is called directly with the `file_search` tool:
+
+```python
+response = openai_client.responses.create(
+    model="gpt-4.1",
+    input=[{"role": "user", "content": "Your query here"}],
+    tools=[{
+        "type": "file_search",
+        "vector_store_ids": ["vs_khpppWF0g1W4aHwZYAykAMsH"]
+    }],
+)
+```
+
+This was a key finding — `agent_reference` with `file_search` tools returns a 400 error. The workaround is to call the model directly.
 
 ---
 
-## Implementation Plan
+## Pipeline Flow
 
-### Phase 1: News Collector Agent *(Start Here)*
-1. ~~Create Grounding with Bing Search resource~~ ✅ Done (`bing-search-tool`)
-2. Create `news-collector` agent in AI Foundry Portal with Bing grounding tool
-3. Test via Python SDK
+1. **Phase 1a** — `news-collector` (agent_reference + Bing) — collects web news
+2. **Phase 1b** — `cl-fridayfinish` (direct file_search + vector store) — retrieves internal knowledge *(runs in parallel with 1a)*
+3. **Phase 2** — `fact-checker` (agent_reference + Bing) — validates and scores sources
+4. **Phase 3** — `trend-detector` (agent_reference) — identifies patterns and trends
+5. **Phase 4** — `summary-writer` (agent_reference) — produces final intelligence report
 
-### Phase 2: Fact-Check Agent
-1. Create `fact-checker` agent in AI Foundry Portal
-2. Chain: News Collector → Fact-Checker
-
-### Phase 3: Trend Agent
-1. Create `trend-detector` agent in AI Foundry Portal
-2. Chain: News Collector → Fact-Checker → Trend
-
-### Phase 4: Summary Agent + Final Pipeline
-1. Create `summary-writer` agent in AI Foundry Portal
-2. Complete full pipeline with user input prompt
-3. Final chain: News Collector → Fact-Checker → Trend → Summary
+Each phase receives the combined output of all previous phases as context.
 
 ---
 
 ## Progress Log
 
-| Date | Milestone | Status |
-|---|---|---|
-| 2026-03-14 | Project setup, venv, SDK installed | ✅ Done |
-| 2026-03-14 | Azure resources created (AI Foundry project, Bing Search) | ✅ Done |
-| 2026-03-14 | Test agent (`agent-hack`) working via SDK | ✅ Done |
-| 2026-03-14 | Connecting Bing Search to AI Foundry agent | 🔄 In Progress |
-| | News Collector agent created & tested | ⬚ Pending |
-| | Fact-Check agent created & tested | ⬚ Pending |
-| | Trend agent created & tested | ⬚ Pending |
-| | Summary agent created & tested | ⬚ Pending |
-| | Full pipeline working end-to-end | ⬚ Pending |
+| Milestone | Status |
+|---|---|
+| Project setup, venv, SDK installed | ✅ Done |
+| Azure resources created (AI Foundry, Bing Search) | ✅ Done |
+| Test agent (`agent-hack`) working via SDK | ✅ Done |
+| News Collector agent created & tested | ✅ Done |
+| CL Friday Finish RAG agent (file_search + vector store) | ✅ Done |
+| Fact-Check agent created & chained | ✅ Done |
+| Trend Detector agent created & chained | ✅ Done |
+| Summary Writer agent created & chained | ✅ Done |
+| Full 5-agent pipeline with monitoring | ✅ Done |
+| Web interface (Flask + SSE tracing) | ✅ Done |
 
 ---
 
-## Notes & Decisions
+## Key Learnings
 
-- Agents are created in the **Azure AI Foundry portal** (not via SDK), then called using the `agent_reference` pattern
-- **Grounding with Bing Search** is used for News Collector and Fact-Checker (real-time web data)
-- Trend and Summary agents use **pure LLM reasoning** (no external tools needed)
-- **Sequential chaining** — output of agent N becomes input to agent N+1
-- Goal: **working demo** for hackathon, not polished production code
-- The `Bing.Grounding` resource type does not expose API keys via CLI — keys must be retrieved from Azure Portal → resource → Keys and Endpoint
+- **`agent_reference`** is the cleanest way to call Foundry agents from the SDK, but it does **not** support the `tools` parameter (returns 400)
+- **RAG with vector stores** must use a direct model call with `file_search` tool, not `agent_reference`
+- **`Bing.Grounding`** resource type does not expose API keys via CLI — keys must be retrieved from Azure Portal
+- **`DefaultAzureCredential`** works seamlessly with `az login` for local development
+- **SSE (Server-Sent Events)** provides real-time tracing without WebSocket complexity

@@ -15,6 +15,8 @@ project_client = AIProjectClient(
 
 openai_client = project_client.get_openai_client()
 
+VECTOR_STORE_ID = "vs_khpppWF0g1W4aHwZYAykAMsH"
+
 # Track all agent calls for final summary
 agent_log = []
 
@@ -61,6 +63,43 @@ def call_agent(agent_name, version, user_input):
     return response.output_text
 
 
+def call_rag_agent(user_input):
+    """Call the Friday Finish RAG agent using file_search with the vector store."""
+    print(f"  [CALLING] cl-fridayfinish (RAG with file_search)...")
+    start = time.time()
+
+    response = openai_client.responses.create(
+        model="gpt-4.1",
+        input=[{"role": "user", "content": user_input}],
+        tools=[{"type": "file_search", "vector_store_ids": [VECTOR_STORE_ID]}],
+        instructions="You are the Centrilogic Friday Finish news agent. Answer questions using the knowledge base provided. Be accurate and cite specific details from the document.",
+    )
+
+    elapsed = time.time() - start
+    tokens_in = response.usage.input_tokens if response.usage else "N/A"
+    tokens_out = response.usage.output_tokens if response.usage else "N/A"
+
+    tools_used = []
+    for item in response.output:
+        item_type = getattr(item, "type", None)
+        if item_type and item_type != "message":
+            tools_used.append(item_type)
+
+    log_entry = {
+        "agent": "cl-fridayfinish (RAG)",
+        "time_sec": round(elapsed, 2),
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tools": tools_used or ["none"],
+        "status": response.status,
+    }
+    agent_log.append(log_entry)
+
+    print(f"  [DONE] cl-fridayfinish (RAG) | {elapsed:.1f}s | Tokens: {tokens_in} in / {tokens_out} out | Tools: {', '.join(tools_used) or 'none'} | Status: {response.status}")
+
+    return response.output_text
+
+
 query = input("Enter a news topic to analyze: ") or "Latest AI developments this week"
 print(f"\n=== Query: {query} ===\n")
 
@@ -69,9 +108,9 @@ print("--- Phase 1a: News Collector (Web) ---")
 news_results = call_agent("news-collector", "1", query)
 print(news_results)
 
-# Phase 1b: CL Friday Finish (Centrilogic internal news)
-print("\n--- Phase 1b: CL Friday Finish (Centrilogic) ---")
-cl_results = call_agent("cl-fridayfinish", "1", f"Find any relevant Centrilogic Friday Finish news related to: {query}")
+# Phase 1b: CL Friday Finish (Centrilogic internal news via RAG)
+print("\n--- Phase 1b: CL Friday Finish (RAG) ---")
+cl_results = call_rag_agent(f"Find any relevant Centrilogic Friday Finish news related to: {query}")
 print(cl_results)
 
 # Combine both news sources

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CL News Chat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <header>
+            <div class="header-left">
+                <div class="logo">CL</div>
+                <div>
+                    <h1>CL News Chat</h1>
+                    <span class="subtitle">Multi-Agent News Intelligence</span>
+                </div>
+            </div>
+            <div class="header-right">
+                <button id="btn-clear" title="Clear chat">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                    Clear
+                </button>
+                <button id="btn-trace" title="Toggle tracing panel">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+                    Tracing
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="main-container">
+            <!-- Chat Panel -->
+            <div class="chat-panel">
+                <div id="chat-messages" class="chat-messages">
+                    <div class="welcome-message">
+                        <div class="welcome-icon">📰</div>
+                        <h2>Welcome to CL News Chat</h2>
+                        <p>Ask me about any news topic. I'll collect news from the web and Centrilogic Friday Finish, fact-check it, detect trends, and create an intelligence report.</p>
+                        <div class="suggestions">
+                            <button class="suggestion" onclick="sendSuggestion(this)">Latest AI developments this week</button>
+                            <button class="suggestion" onclick="sendSuggestion(this)">Cloud computing trends</button>
+                            <button class="suggestion" onclick="sendSuggestion(this)">Centrilogic news and updates</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chat-input-area">
+                    <div class="input-wrapper">
+                        <textarea id="chat-input" placeholder="Ask about any news topic..." rows="1"></textarea>
+                        <button id="btn-send" title="Send">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                        </button>
+                    </div>
+                    <div class="input-hint">Pipeline: News Collector → Friday Finish → Fact-Check → Trends → Summary</div>
+                </div>
+            </div>
+
+            <!-- Trace Panel (right side) -->
+            <div id="trace-panel" class="trace-panel hidden">
+                <div class="trace-header">
+                    <h3>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+                        Agent Tracing
+                    </h3>
+                    <button id="btn-close-trace" title="Close">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- Pipeline Status -->
+                <div class="pipeline-status" id="pipeline-status">
+                    <div class="pipeline-step" data-agent="news-collector">
+                        <div class="step-indicator"></div>
+                        <span>News Collector</span>
+                        <span class="step-time"></span>
+                    </div>
+                    <div class="pipeline-step" data-agent="cl-fridayfinish">
+                        <div class="step-indicator"></div>
+                        <span>Friday Finish</span>
+                        <span class="step-time"></span>
+                    </div>
+                    <div class="pipeline-step" data-agent="fact-checker">
+                        <div class="step-indicator"></div>
+                        <span>Fact-Checker</span>
+                        <span class="step-time"></span>
+                    </div>
+                    <div class="pipeline-step" data-agent="trend-detector">
+                        <div class="step-indicator"></div>
+                        <span>Trend Detector</span>
+                        <span class="step-time"></span>
+                    </div>
+                    <div class="pipeline-step" data-agent="summary-writer">
+                        <div class="step-indicator"></div>
+                        <span>Summary Writer</span>
+                        <span class="step-time"></span>
+                    </div>
+                </div>
+
+                <!-- Trace Log -->
+                <div class="trace-log-header">
+                    <span>Event Log</span>
+                    <button id="btn-clear-trace" class="btn-small">Clear</button>
+                </div>
+                <div id="trace-log" class="trace-log"></div>
+
+                <!-- Stats -->
+                <div class="trace-stats" id="trace-stats">
+                    <div class="stat">
+                        <span class="stat-label">Total Time</span>
+                        <span class="stat-value" id="stat-time">—</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Tokens In</span>
+                        <span class="stat-value" id="stat-tokens-in">—</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Tokens Out</span>
+                        <span class="stat-value" id="stat-tokens-out">—</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Agents Called</span>
+                        <span class="stat-value" id="stat-agents">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
